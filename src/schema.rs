@@ -1,6 +1,6 @@
 /**
 * Numbered migrations for the tables this service owns. Each runs once and is recorded in
-* cryptocurrency_service_schema_migration. Never edit one that has been deployed; add a new one instead.
+* service_cryptocurrency_schema_migration. Never edit one that has been deployed; add a new one instead.
 */
 pub static MIGRATIONS: &[(&str, &[&str])] = &[
 	(

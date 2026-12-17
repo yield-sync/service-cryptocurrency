@@ -1,5 +1,5 @@
 [package]
-name = "cryptocurrency-service"
+name = "service-cryptocurrency"
 version = "0.1.0"
 edition = "2021"
 description = "Owns the cryptocurrency tables"

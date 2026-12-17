@@ -14,7 +14,7 @@ use tokio::net::TcpListener;
 /**
 * Creates this service's tables (migrations run once each), then recreates its views and procedures.
 *
-* @dev Needs asset-service to have run first: cryptocurrency points at asset, and create_cryptocurrency writes
+* @dev Needs service-asset to have run first: cryptocurrency points at asset, and create_cryptocurrency writes
 * asset.cryptocurrency_coingecko_id.
 */
 async fn prepare_database(db: &MySqlPool) -> Result<(), Box<dyn std::error::Error>>
@@ -31,12 +31,12 @@ async fn prepare_database(db: &MySqlPool) -> Result<(), Box<dyn std::error::Erro
 
 	if asset_ready == 0
 	{
-		return Err("asset.cryptocurrency_coingecko_id doesn't exist yet. Start asset-service first.".into());
+		return Err("asset.cryptocurrency_coingecko_id doesn't exist yet. Start service-asset first.".into());
 	}
 
 	sqlx::query(
 		r#"
-			CREATE TABLE IF NOT EXISTS cryptocurrency_service_schema_migration (
+			CREATE TABLE IF NOT EXISTS service_cryptocurrency_schema_migration (
 				name VARCHAR(255) NOT NULL PRIMARY KEY,
 				applied_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
 			)
@@ -45,7 +45,7 @@ async fn prepare_database(db: &MySqlPool) -> Result<(), Box<dyn std::error::Erro
 		db
 	).await?;
 
-	let applied: Vec<(String,)> = sqlx::query_as("SELECT name FROM cryptocurrency_service_schema_migration").fetch_all(
+	let applied: Vec<(String,)> = sqlx::query_as("SELECT name FROM service_cryptocurrency_schema_migration").fetch_all(
 		db
 	).await?;
 
@@ -63,7 +63,7 @@ async fn prepare_database(db: &MySqlPool) -> Result<(), Box<dyn std::error::Erro
 			sqlx::query(statement).execute(db).await.map_err(|e| format!("Migration {} failed: {}", name, e))?;
 		}
 
-		sqlx::query("INSERT INTO cryptocurrency_service_schema_migration (name) VALUES (?)").bind(name).execute(
+		sqlx::query("INSERT INTO service_cryptocurrency_schema_migration (name) VALUES (?)").bind(name).execute(
 			db
 		).await?;
 	}
@@ -101,7 +101,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>>
 		Err(_) => TcpListener::bind(format!("0.0.0.0:{}", port)).await?,
 	};
 
-	println!("cryptocurrency-service listening on port {}", port);
+	println!("service-cryptocurrency listening on port {}", port);
 
 	axum::serve(listener, Router::new().route("/health", get(|| async { "ok" }))).await?;
 
@@ -109,7 +109,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>>
 }
 
 /**
-* DB tests need APP__DATABASE__URL pointing at a scratch database that asset-service has already set up. Run with:
+* DB tests need APP__DATABASE__URL pointing at a scratch database that service-asset has already set up. Run with:
 * cargo test -- --ignored --test-threads=1
 */
 #[cfg(test)]
@@ -138,7 +138,7 @@ mod tests
 		prepare_database(&db).await.unwrap();
 
 		let (count,): (i64,) = sqlx::query_as(
-			"SELECT COUNT(*) FROM cryptocurrency_service_schema_migration WHERE name = '0001_initial_tables'"
+			"SELECT COUNT(*) FROM service_cryptocurrency_schema_migration WHERE name = '0001_initial_tables'"
 		).fetch_one(
 			&db
 		).await.unwrap();

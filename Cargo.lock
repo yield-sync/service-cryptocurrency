@@ -229,16 +229,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "cryptocurrency-service"
-version = "0.1.0"
-dependencies = [
- "axum",
- "dotenvy",
- "sqlx",
- "tokio",
-]
-
-[[package]]
 name = "der"
 version = "0.7.10"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1193,6 +1183,16 @@ dependencies = [
  "itoa",
  "ryu",
  "serde",
+]
+
+[[package]]
+name = "service-cryptocurrency"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "dotenvy",
+ "sqlx",
+ "tokio",
 ]
 
 [[package]]

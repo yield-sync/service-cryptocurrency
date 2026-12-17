@@ -20,9 +20,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates
 
 ENV TZ=America/New_York
 
-COPY --from=builder /app/target/release/cryptocurrency-service .
+COPY --from=builder /app/target/release/service-cryptocurrency .
 
 EXPOSE 8080
 
 # Exec form so the binary is PID 1 and receives SIGTERM from `docker stop` (graceful shutdown)
-CMD ["./cryptocurrency-service"]
+CMD ["./service-cryptocurrency"]
