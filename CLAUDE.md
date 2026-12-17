@@ -10,6 +10,44 @@ other service creates or alters them.
   place.
 - The `asset` table belongs to service-asset. This service never changes its shape.
 
+# Yield Sync services
+
+All services share one MySQL 8 database (`yield_sync_v1`) on Railway. Each service creates and migrates only its own
+tables. It may read another service's tables, but never changes them: it asks the owning service over HTTP instead.
+
+| Service | Owns |
+|---|---|
+| server | `user`, `user_recovery`, `user_verification` |
+| service-asset | `asset`, `sector`, `industry` |
+| service-security | `security`, `security_profile`, `security_exchange_ticker`, `security_estimated_earnings_and_revenue`, `filing`, the `filing_*` tables, `sec_filing_info`, `sec_submission_file_hash`, the `v_asset_security` / `v_security_*` / `v_stock` views |
+| service-cryptocurrency | `cryptocurrency`, `cryptocurrency_platform`, `query_cryptocurrency`, `v_asset_cryptocurrency`, the `create_cryptocurrency` procedure |
+| service-portfolio | `portfolio`, `portfolio_allocation_sector`, `position`, its triggers, `v_position_detail` |
+| service-candle | `asset_candle`, the `v_candle_*` views |
+
+## How the services talk
+
+- service-security → service-asset `POST /asset/security` (CIK, name, sector, industry) to create or update a
+  security's asset and get its `asset_id`. The same CIK always gets the same asset.
+- service-candle → service-asset `GET /asset/security` once per ticker-map reload, for every CIK's asset id.
+- `asset` holds the CIK (`security_cik`) and CoinGecko id (`cryptocurrency_coingecko_id`), so other services identify
+  an asset by those, not by storing `asset_id` themselves.
+- Calls to service-asset send `Authorization: Bearer <key>`, matching service-asset's `APP__SERVICE_KEY`.
+- service-portfolio and service-cryptocurrency own their tables only for now; their logic still lives in server.
+
+## Tables and migrations
+
+- On start each service checks that the tables it depends on exist (and exits with an error naming them if not), runs
+  its numbered migrations that haven't run yet (recorded in `service_<name>_schema_migration`), then recreates its
+  views.
+- To change a table, add a new migration. Never edit one that has been deployed, and never drop data that can't be
+  pulled again.
+- Write the `position` table as `` `position` `` (backticks): `POSITION` is also a SQL function.
+- Test database changes against MySQL 8 (what production runs), not only MariaDB.
+
+## Deploy order
+
+server → service-asset → service-security → service-cryptocurrency → service-candle → service-portfolio
+
 # Code style
 
 There is no auto-formatter in this repo. Do not add `rustfmt.toml`, do not run `cargo fmt`, and do not reformat code
