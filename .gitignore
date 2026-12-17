@@ -1,0 +1,17 @@
+# Rust / Cargo
+/target/
+**/*.rs.bk
+
+# Logs / temp files
+*.log
+*.tmp
+
+# OS / Editor junk
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+.nvim/
+
+# Secrets
+.env
