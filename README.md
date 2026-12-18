@@ -29,10 +29,10 @@ The code that actually creates each service's tables is its migrations file.
 
 1. Checks that service-asset has already run (`asset.cryptocurrency_coingecko_id` exists). If not, it exits with an
    error; start service-asset first.
-2. Runs its migrations (`src/schema.rs`) that haven't run yet, recorded in `service_cryptocurrency_schema_migration`.
+2. Runs its migrations (`src/database_schema/migration.rs`) that haven't run yet, recorded in `service_cryptocurrency_schema_migration`.
    Every statement in `0001_initial_tables` is `IF NOT EXISTS`, so on a database that already has these tables it
    changes nothing.
-3. Drops and recreates its view and procedure.
+3. Drops and recreates its view and procedure (`src/database_schema/view.rs`).
 
 `create_cryptocurrency` also sets `asset.cryptocurrency_coingecko_id`, so coins added through server stay linked for
 service-asset.
