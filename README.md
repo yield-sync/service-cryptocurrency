@@ -6,8 +6,8 @@ Owns the cryptocurrency tables in the shared `yield_sync_v1` database:
 - the `v_asset_cryptocurrency` view
 - the `create_cryptocurrency` procedure (server calls it to add a coin)
 
-For now it only creates and migrates these. The cryptocurrency logic (CoinGecko lookups, the `/api/cryptocurrency`
-routes) still lives in server and moves here later.
+It also answers other services' lookups (`POST /cryptocurrency/batch`). The rest of the cryptocurrency logic
+(CoinGecko lookups, the `/api/cryptocurrency` routes) still lives in server and moves here later.
 
 ## Who owns which tables
 
@@ -20,7 +20,7 @@ tables, listed here. It can read the others, but never changes them.
 | service-asset | `asset`, `sector`, `industry` |
 | service-security | `security`, `security_profile`, `security_exchange_ticker`, `security_estimated_earnings_and_revenue`, `filing`, the `filing_*` tables, `sec_filing_info`, `sec_submission_file_hash`, and the `v_asset_security`, `v_security_*` and `v_stock` views |
 | service-cryptocurrency | `cryptocurrency`, `cryptocurrency_platform`, `query_cryptocurrency`, the `v_asset_cryptocurrency` view and the `create_cryptocurrency` procedure |
-| service-portfolio | `portfolio`, `portfolio_allocation_sector`, `position`, its triggers and the `v_position_detail` view |
+| service-portfolio | `portfolio`, `portfolio_allocation_sector`, `position` and its triggers |
 | service-candle | `asset_candle` and the `v_candle_*` views |
 
 The code that actually creates each service's tables is its migrations file.
@@ -41,7 +41,24 @@ service-asset.
 
 ### `GET /health`
 
-Returns `ok`.
+Returns `ok`. Needs no key.
+
+### `POST /cryptocurrency/batch`
+
+Looks up many cryptocurrencies at once (service-portfolio uses it to show a portfolio). Needs
+`Authorization: Bearer <APP__SERVICE_KEY>` (wrong or missing: 401).
+
+Body: `{ "coingecko_ids": ["bitcoin", "ethereum"] }`, at most 500. Response, one entry per cryptocurrency found
+(unknown ids are left out, duplicates come back once):
+
+```json
+[
+	{ "coingecko_id": "bitcoin", "symbol": "btc" },
+	{ "coingecko_id": "ethereum", "symbol": "eth" }
+]
+```
+
+400 if there are more than 500 ids.
 
 ## Configuration
 
@@ -50,11 +67,16 @@ See `.env.example`.
 | Variable | Required | |
 |---|---|---|
 | `APP__DATABASE__URL` | yes | e.g. `mysql://user:password@host:3306/yield_sync_v1` |
+| `APP__SERVICE_KEY` | yes | Shared secret other services send as a Bearer token. service-portfolio's `APP__SERVICE_CRYPTOCURRENCY__KEY` must be the same value |
 | `PORT` | no | Defaults to `8080` |
 
 ## Tests
 
-The database tests are ignored by default. Point `APP__DATABASE__URL` at a scratch database that service-asset has
+```sh
+cargo test
+```
+
+runs the service key and input checks, which need no database. The database tests are ignored by default. Point `APP__DATABASE__URL` at a scratch database that service-asset has
 already set up, then run:
 
 ```sh

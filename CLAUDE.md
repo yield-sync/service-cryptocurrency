@@ -21,7 +21,7 @@ tables. It may read another service's tables, but never changes them: it asks th
 | service-asset | `asset`, `sector`, `industry` |
 | service-security | `security`, `security_profile`, `security_exchange_ticker`, `security_estimated_earnings_and_revenue`, `filing`, the `filing_*` tables, `sec_filing_info`, `sec_submission_file_hash`, the `v_asset_security` / `v_security_*` / `v_stock` views |
 | service-cryptocurrency | `cryptocurrency`, `cryptocurrency_platform`, `query_cryptocurrency`, `v_asset_cryptocurrency`, the `create_cryptocurrency` procedure |
-| service-portfolio | `portfolio`, `portfolio_allocation_sector`, `position`, its triggers, `v_position_detail` |
+| service-portfolio | `portfolio`, `portfolio_allocation_sector`, `position`, its triggers |
 | service-candle | `asset_candle`, the `v_candle_*` views |
 
 ## How the services talk
@@ -32,7 +32,12 @@ tables. It may read another service's tables, but never changes them: it asks th
 - `asset` holds the CIK (`security_cik`) and CoinGecko id (`cryptocurrency_coingecko_id`), so other services identify
   an asset by those, not by storing `asset_id` themselves.
 - Calls to service-asset send `Authorization: Bearer <key>`, matching service-asset's `APP__SERVICE_KEY`.
-- service-portfolio and service-cryptocurrency own their tables only for now; their logic still lives in server.
+- service-portfolio → service-asset `POST /asset/batch`, then service-security `POST /security/batch` (CIKs) and
+  service-cryptocurrency `POST /cryptocurrency/batch` (CoinGecko ids) at the same time, to show a portfolio. One call
+  each, never one per position. It never reads the `asset`, `security` or `cryptocurrency` tables.
+- Calls to service-security and service-cryptocurrency send `Authorization: Bearer <key>`, matching that service's
+  `APP__SERVICE_KEY`.
+- service-cryptocurrency's other logic (CoinGecko lookups, `/api/cryptocurrency`) still lives in server.
 
 ## Tables and migrations
 
