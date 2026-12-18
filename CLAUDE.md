@@ -4,10 +4,10 @@ service-cryptocurrency owns the `cryptocurrency`, `cryptocurrency_platform` and 
 shared yield_sync_v1 database, plus the `v_asset_cryptocurrency` view and the `create_cryptocurrency` procedure. No
 other service creates or alters them.
 
-- Change these tables only by adding a new numbered migration in `src/schema.rs`; never edit one that has been
-  deployed. Migrations are recorded in `service_cryptocurrency_schema_migration`.
-- Views and procedures (`RECREATED` in `src/schema.rs`) are dropped and created again on every start; edit them in
-  place.
+- Change these tables only by adding a new numbered migration in `src/database_schema/migration.rs`; never edit one
+  that has been deployed. Migrations are recorded in `service_cryptocurrency_schema_migration`.
+- Views and procedures (`RECREATED` in `src/database_schema/view.rs`) are dropped and created again on every start;
+  edit them in place.
 - The `asset` table belongs to service-asset. This service never changes its shape.
 
 # Yield Sync services
