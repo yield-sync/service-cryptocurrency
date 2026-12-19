@@ -115,6 +115,29 @@ mod tests
 
 	#[tokio::test]
 	#[ignore]
+	async fn prepare_drops_the_retired_view()
+	{
+		let db: MySqlPool = test_db().await;
+
+		sqlx::query("CREATE OR REPLACE VIEW v_asset_cryptocurrency AS SELECT 1 AS id").execute(&db).await.unwrap();
+
+		prepare(&db).await.unwrap();
+
+		let (count,): (i64,) = sqlx::query_as(
+			r#"
+				SELECT COUNT(*)
+				FROM information_schema.views
+				WHERE table_schema = DATABASE() AND table_name = 'v_asset_cryptocurrency'
+			"#
+		).fetch_one(
+			&db
+		).await.unwrap();
+
+		assert_eq!(count, 0);
+	}
+
+	#[tokio::test]
+	#[ignore]
 	async fn create_cryptocurrency_links_asset_to_coingecko_id()
 	{
 		let db: MySqlPool = test_db().await;
@@ -138,7 +161,12 @@ mod tests
 		assert_eq!(industry, "Decentralized Protocol");
 
 		let (name, symbol): (String, String) = sqlx::query_as(
-			"SELECT name, symbol FROM v_asset_cryptocurrency WHERE coingecko_id = 'test-coin'"
+			r#"
+				SELECT a.name, c.symbol
+				FROM cryptocurrency c
+				JOIN asset a ON a.cryptocurrency_coingecko_id = c.coingecko_id
+				WHERE c.coingecko_id = 'test-coin'
+			"#
 		).fetch_one(
 			&db
 		).await.unwrap();

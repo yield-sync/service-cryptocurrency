@@ -2,20 +2,8 @@
 * Views and procedures, dropped and created again on every start so edits here always reach the database.
 */
 pub static RECREATED: &[&str] = &[
+	// v_asset_cryptocurrency is retired: nothing read it
 	"DROP VIEW IF EXISTS v_asset_cryptocurrency;",
-	r#"
-		CREATE VIEW v_asset_cryptocurrency AS
-			SELECT
-				a.name,
-				a.industry,
-				a.sector,
-				a.updated_at,
-				c.*
-			FROM cryptocurrency c
-			LEFT JOIN asset a
-			ON c.asset_id = a.id
-		;
-	"#,
 
 	/*
 	* create_cryptocurrency (called by server): writes the asset row and the cryptocurrency row in one transaction.
