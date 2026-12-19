@@ -1,6 +1,7 @@
 mod database_schema;
 
 use std::env;
+use std::str::FromStr;
 use std::time::Duration;
 
 use axum::extract::State;
@@ -13,7 +14,7 @@ use axum::Router;
 use dotenvy::dotenv;
 use serde::Deserialize;
 use serde::Serialize;
-use sqlx::mysql::MySqlPoolOptions;
+use sqlx::mysql::{ MySqlConnectOptions, MySqlPoolOptions };
 use sqlx::MySqlPool;
 use tokio::net::TcpListener;
 
@@ -139,8 +140,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>>
 
 	let port: String = env::var("PORT").unwrap_or_else(|_| "8080".to_string());
 
-	let db: MySqlPool = MySqlPoolOptions::new().max_connections(5).acquire_timeout(Duration::from_secs(10)).connect(
-		&database_url
+	let options: MySqlConnectOptions = MySqlConnectOptions::from_str(&database_url)?;
+
+	database_schema::create_database(&options).await?;
+
+	let db: MySqlPool = MySqlPoolOptions::new().max_connections(5).acquire_timeout(Duration::from_secs(10)).connect_with(
+		options
 	).await?;
 
 	database_schema::prepare(&db).await?;
