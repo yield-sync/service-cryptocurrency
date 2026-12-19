@@ -3,7 +3,6 @@
 Owns the cryptocurrency tables in the shared `yield_sync_v1` database:
 
 - `cryptocurrency`, `cryptocurrency_platform`, `query_cryptocurrency`
-- the `v_asset_cryptocurrency` view
 - the `create_cryptocurrency` procedure (server calls it to add a coin)
 
 It also answers other services' lookups (`POST /cryptocurrency/batch`). The rest of the cryptocurrency logic
@@ -18,10 +17,10 @@ tables, listed here. It can read the others, but never changes them.
 |---|---|
 | server | `user`, `user_recovery`, `user_verification` |
 | service-asset | `asset`, `sector`, `industry` |
-| service-security | `security`, `security_profile`, `security_exchange_ticker`, `security_estimated_earnings_and_revenue`, `filing`, the `filing_*` tables, `sec_filing_info`, `sec_submission_file_hash`, and the `v_asset_security`, `v_security_*` and `v_stock` views |
-| service-cryptocurrency | `cryptocurrency`, `cryptocurrency_platform`, `query_cryptocurrency`, the `v_asset_cryptocurrency` view and the `create_cryptocurrency` procedure |
+| service-security | `security`, `security_profile`, `security_exchange_ticker`, `security_estimated_earnings_and_revenue`, `filing`, the `filing_*` tables, `sec_filing_info`, `sec_submission_file_hash` |
+| service-cryptocurrency | `cryptocurrency`, `cryptocurrency_platform`, `query_cryptocurrency` and the `create_cryptocurrency` procedure |
 | service-portfolio | `portfolio`, `portfolio_allocation_sector`, `position` and its triggers |
-| service-candle | `asset_candle` and the `v_candle_*` views |
+| service-candle | `asset_candle` |
 
 The code that actually creates each service's tables is its migrations file.
 
@@ -32,7 +31,8 @@ The code that actually creates each service's tables is its migrations file.
 2. Runs its migrations (`src/database_schema/migration.rs`) that haven't run yet, recorded in `service_cryptocurrency_schema_migration`.
    Every statement in `0001_initial_tables` is `IF NOT EXISTS`, so on a database that already has these tables it
    changes nothing.
-3. Drops and recreates its view and procedure (`src/database_schema/view.rs`).
+3. Drops and recreates the `create_cryptocurrency` procedure, and drops the retired `v_asset_cryptocurrency` view
+   (`src/database_schema/view.rs`).
 
 `create_cryptocurrency` also sets `asset.cryptocurrency_coingecko_id`, so coins added through server stay linked for
 service-asset.
