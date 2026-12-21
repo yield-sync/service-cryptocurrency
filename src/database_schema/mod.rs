@@ -27,8 +27,7 @@ pub async fn create_database(options: &MySqlConnectOptions) -> Result<(), Box<dy
 /**
 * Creates this service's tables (migrations run once each), then recreates its views and procedures.
 *
-* @dev Needs service-asset to have run first: cryptocurrency points at asset, and create_cryptocurrency writes
-* asset.cryptocurrency_coingecko_id.
+* @dev Needs service-asset to have run first: cryptocurrency points at asset.
 */
 pub async fn prepare(db: &MySqlPool) -> Result<(), Box<dyn std::error::Error>>
 {
@@ -158,43 +157,25 @@ mod tests
 
 	#[tokio::test]
 	#[ignore]
-	async fn create_cryptocurrency_links_asset_to_coingecko_id()
+	async fn prepare_drops_the_retired_procedure()
 	{
 		let db: MySqlPool = test_db().await;
 
-		sqlx::query("DELETE FROM asset WHERE cryptocurrency_coingecko_id = 'test-coin'").execute(&db).await.unwrap();
+		sqlx::raw_sql("CREATE PROCEDURE create_cryptocurrency() BEGIN SELECT 1; END").execute(&db).await.unwrap();
 
-		sqlx::query(
-			"CALL create_cryptocurrency('test-coin', 'TST', 'Test Coin', 'Layer 1', 'Not An Industry')"
-		).execute(
-			&db
-		).await.unwrap();
+		prepare(&db).await.unwrap();
 
-		let (asset_type, sector, industry): (String, String, String) = sqlx::query_as(
-			"SELECT type, sector, industry FROM asset WHERE cryptocurrency_coingecko_id = 'test-coin'"
-		).fetch_one(
-			&db
-		).await.unwrap();
-
-		assert_eq!(asset_type, "cryptocurrency");
-		assert_eq!(sector, "Layer 1");
-		assert_eq!(industry, "Decentralized Protocol");
-
-		let (name, symbol): (String, String) = sqlx::query_as(
+		let (count,): (i64,) = sqlx::query_as(
 			r#"
-				SELECT a.name, c.symbol
-				FROM cryptocurrency c
-				JOIN asset a ON a.cryptocurrency_coingecko_id = c.coingecko_id
-				WHERE c.coingecko_id = 'test-coin'
+				SELECT COUNT(*)
+				FROM information_schema.routines
+				WHERE routine_schema = DATABASE() AND routine_name = 'create_cryptocurrency'
 			"#
 		).fetch_one(
 			&db
 		).await.unwrap();
 
-		assert_eq!(name, "Test Coin");
-		assert_eq!(symbol, "TST");
-
-		sqlx::query("DELETE FROM asset WHERE cryptocurrency_coingecko_id = 'test-coin'").execute(&db).await.unwrap();
+		assert_eq!(count, 0);
 	}
 
 	#[tokio::test]
