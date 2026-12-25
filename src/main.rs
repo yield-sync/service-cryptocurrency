@@ -2,12 +2,11 @@
 #![allow(clippy::tabs_in_doc_comments)]
 
 mod coingecko;
+mod database;
 mod database_schema;
 mod service_asset;
 
 use std::env;
-use std::str::FromStr;
-use std::time::Duration;
 
 use axum::extract::Path;
 use axum::extract::Query;
@@ -21,10 +20,10 @@ use axum::Router;
 use dotenvy::dotenv;
 use serde::Deserialize;
 use serde::Serialize;
-use sqlx::mysql::{ MySqlConnectOptions, MySqlPoolOptions };
 use sqlx::MySqlPool;
 use tokio::net::TcpListener;
 
+use crate::database::database_connection::DatabaseConnection;
 use crate::coingecko::{ Coin, CoinGecko };
 use crate::service_asset::{ AssetDetail, ServiceAsset };
 
@@ -498,10 +497,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>>
 {
 	dotenv().ok();
 
-	let database_url: String = env::var("APP__DATABASE__URL").map_err(
-		|_| "APP__DATABASE__URL environment variable not set"
-	)?;
-
 	let service_key: String = env::var("APP__SERVICE_KEY").map(|key| key.trim().to_string()).unwrap_or_default();
 
 	if service_key.is_empty()
@@ -532,15 +527,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>>
 
 	let port: String = env::var("PORT").unwrap_or_else(|_| "8080".to_string());
 
-	let options: MySqlConnectOptions = MySqlConnectOptions::from_str(&database_url)?;
-
-	database_schema::create_database(&options).await?;
-
-	let db: MySqlPool = MySqlPoolOptions::new().max_connections(5).acquire_timeout(Duration::from_secs(10)).connect_with(
-		options
-	).await?;
-
-	database_schema::prepare(&db).await?;
+	let db_connection: DatabaseConnection = DatabaseConnection::new().await?;
 
 	// [::] so Railway's private network (IPv6) can reach it; 0.0.0.0 on machines without IPv6
 	let listener: TcpListener = match TcpListener::bind(format!("[::]:{}", port)).await
@@ -551,7 +538,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>>
 
 	println!("service-cryptocurrency listening on port {}", port);
 
-	axum::serve(listener, app(AppState { db, service_key, service_asset, coingecko })).await?;
+	let state: AppState = AppState { db: db_connection.pool().clone(), service_key, service_asset, coingecko };
+
+	axum::serve(listener, app(state)).await?;
 
 	Ok(())
 }
@@ -568,6 +557,7 @@ mod tests
 	use std::sync::Arc;
 
 	use super::*;
+	use sqlx::mysql::MySqlPoolOptions;
 	use axum::body::Body;
 	use axum::http::Request;
 	use serde_json::{ json, Value };
