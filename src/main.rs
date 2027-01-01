@@ -112,6 +112,10 @@ struct CryptocurrencyDetail
 {
 	coingecko_id: String,
 	symbol: String,
+
+	/// USD, from CoinGecko; null if it has none or can't answer
+	#[sqlx(skip)]
+	price: Option<f64>,
 }
 
 fn authorize(state: &AppState, headers: &HeaderMap) -> Result<(), (StatusCode, String)>
@@ -129,7 +133,7 @@ fn authorize(state: &AppState, headers: &HeaderMap) -> Result<(), (StatusCode, S
 }
 
 /**
-* The symbol of every cryptocurrency in `coingecko_ids`, so service-portfolio can show a whole portfolio with one call.
+* The symbol and price of every cryptocurrency in `coingecko_ids`, so service-portfolio can show a whole portfolio with one call.
 * Ids this service doesn't have are left out. Duplicates come back once.
 *
 * @dev The requested ids are compared as utf8mb4_bin: JSON_TABLE's column takes the connection's collation, which can
@@ -159,7 +163,7 @@ async fn get_cryptocurrency_batch(
 		|e| (StatusCode::INTERNAL_SERVER_ERROR, format!("Failed to encode coingecko_ids: {}", e))
 	)?;
 
-	let rows: Vec<CryptocurrencyDetail> = sqlx::query_as(
+	let mut rows: Vec<CryptocurrencyDetail> = sqlx::query_as(
 		r#"
 			SELECT
 				c.coingecko_id,
@@ -178,6 +182,14 @@ async fn get_cryptocurrency_batch(
 	).await.map_err(
 		|e| (StatusCode::INTERNAL_SERVER_ERROR, format!("Failed to read cryptocurrencies: {}", e))
 	)?;
+
+	let found: Vec<String> = rows.iter().map(|row| row.coingecko_id.clone()).collect();
+	let prices = state.coingecko.usd_prices(&found).await;
+
+	for row in &mut rows
+	{
+		row.price = prices.get(&row.coingecko_id).copied();
+	}
 
 	Ok(Json(rows))
 }
@@ -523,6 +535,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>>
 		client: reqwest::Client::new(),
 		url: env::var("API__COINGECKO__URL").unwrap_or_else(|_| "https://api.coingecko.com".to_string()),
 		key: env::var("API__COINGECKO__KEY").ok().filter(|key| !key.trim().is_empty()),
+		prices: Default::default(),
 	};
 
 	let port: String = env::var("PORT").unwrap_or_else(|_| "8080".to_string());
@@ -714,6 +727,9 @@ mod tests
 		).route(
 			"/api/v3/coins/:id",
 			get(move |Path(id): Path<String>| async move { coin(&id).map(Json).ok_or(StatusCode::NOT_FOUND) }),
+		).route(
+			"/api/v3/simple/price",
+			get(|| async { Json(json!({ "test-coin-a": { "usd": 2.5 } })) }),
 		);
 
 		serve(router).await
@@ -742,7 +758,13 @@ mod tests
 				url: service_asset_url.to_string(),
 				key: ASSET_KEY.to_string(),
 			},
-			coingecko: CoinGecko { client: reqwest::Client::new(), url: coingecko_url.to_string(), key: None },
+			coingecko: CoinGecko
+			{
+				client: reqwest::Client::new(),
+				url: coingecko_url.to_string(),
+				key: None,
+				prices: Default::default(),
+			},
 		}
 	}
 
@@ -1063,8 +1085,8 @@ mod tests
 		assert_eq!(
 			serde_json::from_str::<Value>(&body).unwrap(),
 			json!([
-				{ "coingecko_id": "test-coin-a", "symbol": "tca" },
-				{ "coingecko_id": "test-coin-b", "symbol": "tcb" },
+				{ "coingecko_id": "test-coin-a", "symbol": "tca", "price": 2.5 },
+				{ "coingecko_id": "test-coin-b", "symbol": "tcb", "price": null },
 			]),
 			"a duplicate id comes back once and an unknown id is left out",
 		);
