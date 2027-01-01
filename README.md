@@ -54,7 +54,7 @@ back as:
 	"id": "ethereum",
 	"symbol": "eth",
 	"name": "Ethereum",
-	"sector": "Layer 1",
+	"sector": "DeFi",
 	"industry": "Decentralized Protocol",
 	"updated_at": "2026-12-20T21:04:00Z"
 }
@@ -81,7 +81,7 @@ One cryptocurrency, or 404.
 
 ### `POST /cryptocurrency`
 
-Body: `{ "coingecko_id": "ethereum" }`. Adds a coin CoinGecko knows, with sector "Other" and industry "Decentralized
+Body: `{ "coingecko_id": "ethereum" }`. Adds a coin CoinGecko knows, with sector "DeFi" and industry "Decentralized
 Protocol". 201 with the cryptocurrency, 409 if it's already here, 404 if CoinGecko doesn't know it, 502 if CoinGecko
 fails.
 
