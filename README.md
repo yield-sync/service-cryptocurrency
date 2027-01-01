@@ -98,10 +98,12 @@ Body: `{ "coingecko_ids": ["bitcoin", "ethereum"] }`, at most 500. Response, one
 
 ```json
 [
-	{ "coingecko_id": "bitcoin", "symbol": "btc" },
-	{ "coingecko_id": "ethereum", "symbol": "eth" }
+	{ "coingecko_id": "bitcoin", "symbol": "btc", "price": 98000.5 },
+	{ "coingecko_id": "ethereum", "symbol": "eth", "price": 3500.25 }
 ]
 ```
+
+`price` is in USD from CoinGecko, reused for 5 minutes, and null if CoinGecko has none or can't answer.
 
 400 if there are more than 500 ids.
 
