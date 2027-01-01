@@ -958,7 +958,7 @@ mod tests
 		assert_eq!(created["id"], "test-coin-a");
 		assert_eq!(created["symbol"], "tca");
 		assert_eq!(created["name"], "Test Coin A", "the name comes from service-asset");
-		assert_eq!(created["sector"], "Other");
+		assert_eq!(created["sector"], "DeFi");
 		assert_eq!(created["industry"], "Decentralized Protocol");
 		assert!(created["updated_at"].as_str().unwrap().ends_with('Z'));
 

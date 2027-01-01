@@ -4,7 +4,7 @@ use serde::Deserialize;
 use serde_json::json;
 
 
-/// Every cryptocurrency's asset is stored with this industry; its sector is "Other"
+/// Every cryptocurrency's asset is stored with this industry; its sector is "DeFi"
 const DEFAULT_INDUSTRY: &str = "Decentralized Protocol";
 
 #[derive(Deserialize)]
@@ -53,7 +53,7 @@ impl ServiceAsset
 	pub async fn put_cryptocurrency(&self, coingecko_id: &str, name: &str) -> Result<i32, (StatusCode, String)>
 	{
 		let response = self.client.post(format!("{}/asset/cryptocurrency", self.url)).bearer_auth(&self.key).json(
-			&json!({ "coingecko_id": coingecko_id, "name": name, "sector": "Other", "industry": DEFAULT_INDUSTRY })
+			&json!({ "coingecko_id": coingecko_id, "name": name, "sector": "DeFi", "industry": DEFAULT_INDUSTRY })
 		).send().await.map_err(
 			ServiceAsset::unavailable
 		)?;
