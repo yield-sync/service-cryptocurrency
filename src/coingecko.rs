@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{ BTreeMap, HashMap };
 use std::sync::{ Arc, Mutex };
 use std::time::{ Duration, Instant };
 
@@ -9,6 +9,24 @@ use serde_json::Value;
 
 /// How long a price is reused, to stay within CoinGecko's rate limit
 const PRICE_LIFETIME: Duration = Duration::from_secs(300);
+
+/// How long the exchange listings are reused
+const PAIRS_LIFETIME: Duration = Duration::from_secs(24 * 60 * 60);
+
+/// CoinGecko returns exchange tickers in pages of this size
+const TICKERS_PER_PAGE: usize = 100;
+
+/// When the exchange listings were read, and what they were
+pub type PairCache = Arc<tokio::sync::Mutex<Option<(Instant, Vec<ExchangePair>)>>>;
+
+/// A coin's market on each exchange, e.g. "BTC-USD" on Coinbase and "BTCUSDT" on Binance.US
+#[derive(Clone, Debug, PartialEq)]
+pub struct ExchangePair
+{
+	pub coingecko_id: String,
+	pub coinbase_product: Option<String>,
+	pub binance_symbol: Option<String>,
+}
 
 /// CoinGecko id to when it was asked and its USD price (None if CoinGecko has none)
 pub type PriceCache = Arc<Mutex<HashMap<String, (Instant, Option<f64>)>>>;
@@ -36,6 +54,7 @@ pub struct CoinGecko
 	pub key: Option<String>,
 
 	pub prices: PriceCache,
+	pub pairs: PairCache,
 }
 
 
@@ -120,6 +139,82 @@ impl CoinGecko
 		ids.iter().filter_map(|id| cache.get(id).and_then(|(_, price)| price.map(|price| (id.clone(), price)))).collect()
 	}
 
+	/**
+	* Every (base symbol, quote symbol, CoinGecko id of the base) listed on an exchange
+	*/
+	async fn exchange_tickers(&self, exchange: &str) -> Result<Vec<(String, String, String)>, (StatusCode, String)>
+	{
+		let mut tickers: Vec<(String, String, String)> = Vec::new();
+
+		for page in 1..=50
+		{
+			let page: String = page.to_string();
+
+			let body: Value = self.get_json(
+				&format!("/api/v3/exchanges/{}/tickers", exchange),
+				&[("page", page.as_str()), ("order", "base_target")],
+			).await?;
+
+			let rows: &Vec<Value> = body.get("tickers").and_then(Value::as_array).ok_or_else(
+				|| (StatusCode::BAD_GATEWAY, "CoinGecko exchange response is missing tickers".to_string())
+			)?;
+
+			for row in rows
+			{
+				let field = |key: &str| row.get(key).and_then(Value::as_str);
+
+				if let (Some(base), Some(target), Some(id)) = (field("base"), field("target"), field("coin_id"))
+				{
+					tickers.push((base.to_uppercase(), target.to_uppercase(), id.to_string()));
+				}
+			}
+
+			if rows.len() < TICKERS_PER_PAGE
+			{
+				break;
+			}
+		}
+
+		Ok(tickers)
+	}
+
+	/**
+	* Which coins trade on Coinbase and Binance.US, by CoinGecko id. Matching on CoinGecko's own coin id (never on the
+	* symbol alone) matters because many coins share a symbol. Reused for a day; if CoinGecko can't answer, the last
+	* listings are used.
+	*/
+	pub async fn exchange_pairs(&self) -> Result<Vec<ExchangePair>, (StatusCode, String)>
+	{
+		let mut cache = self.pairs.lock().await;
+
+		if let Some((asked, pairs)) = cache.as_ref()
+		{
+			if asked.elapsed() < PAIRS_LIFETIME
+			{
+				return Ok(pairs.clone());
+			}
+		}
+
+		let listings = async
+		{
+			Ok::<_, (StatusCode, String)>(
+				(self.exchange_tickers("gdax").await?, self.exchange_tickers("binance_us").await?)
+			)
+		}.await;
+
+		let (coinbase, binance) = match listings
+		{
+			Ok(listings) => listings,
+			Err(error) => return cache.as_ref().map(|(_, pairs)| pairs.clone()).ok_or(error),
+		};
+
+		let pairs: Vec<ExchangePair> = match_pairs(&coinbase, &binance);
+
+		*cache = Some((Instant::now(), pairs.clone()));
+
+		Ok(pairs)
+	}
+
 	pub async fn search(&self, query: &str) -> Result<Vec<Coin>, (StatusCode, String)>
 	{
 		let body: Value = self.get_json("/api/v3/search", &[("query", query)]).await?;
@@ -150,6 +245,39 @@ impl CoinGecko
 	}
 }
 
+
+/**
+* One market per coin and exchange: Coinbase's USD market, and Binance.US's USD market, else its USDT one
+*/
+fn match_pairs(coinbase: &[(String, String, String)], binance: &[(String, String, String)]) -> Vec<ExchangePair>
+{
+	let mut pairs: BTreeMap<String, ExchangePair> = BTreeMap::new();
+
+	let empty = |id: &str| ExchangePair { coingecko_id: id.to_string(), coinbase_product: None, binance_symbol: None };
+
+	for (base, target, id) in coinbase
+	{
+		if target == "USD"
+		{
+			pairs.entry(id.clone()).or_insert_with(|| empty(id)).coinbase_product = Some(format!("{}-USD", base));
+		}
+	}
+
+	for quote in ["USD", "USDT"]
+	{
+		for (base, target, id) in binance
+		{
+			if target == quote
+			{
+				pairs.entry(id.clone()).or_insert_with(|| empty(id)).binance_symbol.get_or_insert_with(
+					|| format!("{}{}", base, target)
+				);
+			}
+		}
+	}
+
+	pairs.into_values().collect()
+}
 
 fn parse_coin(value: &Value) -> Option<Coin>
 {
@@ -198,7 +326,14 @@ mod tests
 
 		tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
 
-		let coingecko: CoinGecko = CoinGecko { client: Client::new(), url, key: None, prices: Default::default() };
+		let coingecko: CoinGecko = CoinGecko
+		{
+			client: Client::new(),
+			url,
+			key: None,
+			prices: Default::default(),
+			pairs: Default::default(),
+		};
 		let ids: [String; 2] = ["bitcoin".to_string(), "no-price-coin".to_string()];
 
 		for _ in 0..2
@@ -207,5 +342,34 @@ mod tests
 		}
 
 		assert_eq!(asked.load(Ordering::SeqCst), 1);
+	}
+
+	#[test]
+	fn pairs_match_on_coin_id_and_prefer_usd()
+	{
+		let row = |base: &str, target: &str, id: &str| (base.to_string(), target.to_string(), id.to_string());
+
+		let pairs: Vec<ExchangePair> = match_pairs(
+			&[row("BTC", "USD", "bitcoin"), row("BTC", "EUR", "bitcoin")],
+			&[row("BTC", "USDT", "bitcoin"), row("BTC", "USD", "bitcoin"), row("ABC", "USDT", "abc-coin")],
+		);
+
+		assert_eq!(
+			pairs,
+			[
+				ExchangePair
+				{
+					coingecko_id: "abc-coin".to_string(),
+					coinbase_product: None,
+					binance_symbol: Some("ABCUSDT".to_string()),
+				},
+				ExchangePair
+				{
+					coingecko_id: "bitcoin".to_string(),
+					coinbase_product: Some("BTC-USD".to_string()),
+					binance_symbol: Some("BTCUSD".to_string()),
+				},
+			],
+		);
 	}
 }

@@ -63,6 +63,15 @@ back as:
 `id` is the CoinGecko id. `name`, `sector`, `industry` and `updated_at` come from service-asset. If service-asset is down,
 routes that need it answer 503.
 
+### `GET /exchange-pairs`
+
+Every stored cryptocurrency that trades on Coinbase or Binance.US, for service-candle. Listings come from CoinGecko's
+exchange tickers (matched on the CoinGecko id, not the symbol) and are reused for a day.
+
+```json
+[{ "asset_id": 7, "coingecko_id": "bitcoin", "coinbase_product": "BTC-USD", "binance_symbol": "BTCUSDT" }]
+```
+
 ### `GET /cryptocurrency/search?q=eth&limit=25`
 
 Searches the database by symbol prefix: an exact symbol first, then shorter symbols. `limit` defaults to 25, at most

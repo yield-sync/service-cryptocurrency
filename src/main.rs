@@ -107,6 +107,15 @@ struct CryptocurrencyBatchRequest
 	coingecko_ids: Vec<String>,
 }
 
+#[derive(Serialize)]
+struct StoredExchangePair
+{
+	asset_id: i32,
+	coingecko_id: String,
+	coinbase_product: Option<String>,
+	binance_symbol: Option<String>,
+}
+
 #[derive(Serialize, sqlx::FromRow)]
 struct CryptocurrencyDetail
 {
@@ -192,6 +201,47 @@ async fn get_cryptocurrency_batch(
 	}
 
 	Ok(Json(rows))
+}
+
+/**
+* GET /exchange-pairs: every stored cryptocurrency that trades on Coinbase or Binance.US, so service-candle knows what
+* to subscribe to and which asset each market's candles belong to
+*/
+async fn get_exchange_pairs(
+	State(state): State<AppState>,
+	headers: HeaderMap,
+) -> Result<Json<Vec<StoredExchangePair>>, (StatusCode, String)>
+{
+	authorize(&state, &headers)?;
+
+	let rows: Vec<CryptocurrencyRow> = sqlx::query_as(
+		"SELECT asset_id, coingecko_id, symbol FROM cryptocurrency ORDER BY coingecko_id"
+	).fetch_all(
+		&state.db
+	).await.map_err(
+		|e| database_error("Failed to read cryptocurrencies", e)
+	)?;
+
+	let pairs = state.coingecko.exchange_pairs().await?;
+
+	let stored: Vec<StoredExchangePair> = rows.into_iter().filter_map(
+		|row|
+		{
+			let pair = pairs.iter().find(|pair| pair.coingecko_id == row.coingecko_id)?;
+
+			Some(
+				StoredExchangePair
+				{
+					asset_id: row.asset_id,
+					coinbase_product: pair.coinbase_product.clone(),
+					binance_symbol: pair.binance_symbol.clone(),
+					coingecko_id: row.coingecko_id,
+				}
+			)
+		}
+	).collect();
+
+	Ok(Json(stored))
 }
 
 fn database_error(context: &str, error: sqlx::Error) -> (StatusCode, String)
@@ -487,7 +537,7 @@ async fn delete_cryptocurrency(
 
 fn app(state: AppState) -> Router
 {
-	Router::new().route("/health", get(|| async { "ok" })).route(
+	Router::new().route("/health", get(|| async { "ok" })).route("/exchange-pairs", get(get_exchange_pairs)).route(
 		"/cryptocurrency",
 		post(post_cryptocurrency),
 	).route(
@@ -536,6 +586,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>>
 		url: env::var("API__COINGECKO__URL").unwrap_or_else(|_| "https://api.coingecko.com".to_string()),
 		key: env::var("API__COINGECKO__KEY").ok().filter(|key| !key.trim().is_empty()),
 		prices: Default::default(),
+		pairs: Default::default(),
 	};
 
 	let port: String = env::var("PORT").unwrap_or_else(|_| "8080".to_string());
@@ -764,6 +815,7 @@ mod tests
 				url: coingecko_url.to_string(),
 				key: None,
 				prices: Default::default(),
+				pairs: Default::default(),
 			},
 		}
 	}
@@ -822,7 +874,8 @@ mod tests
 	#[tokio::test]
 	async fn every_route_but_health_needs_the_service_key()
 	{
-		let routes: [(&str, &str, Option<&str>); 6] = [
+		let routes: [(&str, &str, Option<&str>); 7] = [
+			("GET", "/exchange-pairs", None),
 			("POST", "/cryptocurrency/batch", Some(r#"{"coingecko_ids":["bitcoin"]}"#)),
 			("GET", "/cryptocurrency/search?q=btc", None),
 			("POST", "/cryptocurrency/search", Some(r#"{"query":"btc"}"#)),
