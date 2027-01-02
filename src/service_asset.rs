@@ -5,7 +5,7 @@ use serde_json::json;
 
 
 /// Every cryptocurrency's asset is stored with this industry; its sector is "DeFi"
-const DEFAULT_INDUSTRY: &str = "Decentralized Protocol";
+const DEFAULT_INDUSTRY: &str = "DeFi - Protocol";
 
 #[derive(Deserialize)]
 struct AssetResponse
